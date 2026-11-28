@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ['20', '22', '24', '26']
+        node-version: ['24', '26']
 
     steps:
       - uses: actions/checkout@v6
@@ -32,7 +32,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Check lint and formatting
-        if: matrix.node-version == '24'
         run: |
           pnpm lint
           pnpm format:check

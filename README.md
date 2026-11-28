@@ -1,6 +1,8 @@
 # ListPress
 
-Turn a Markdown checklist into a polished, print-ready HTML sheet. ListPress supports Letter and A4 paper, configurable margins and column counts, duplex binding, typographic themes, SVG icons, and forced column or page breaks. Live preview rebuilds the rendered checklist as you edit the Markdown.
+Turn a Markdown checklist into a polished, print-ready HTML document.
+
+ListPress supports Letter and A4 paper, configurable margins and column counts, duplex binding, typographic themes, SVG icons, and forced column or page breaks. Live preview rebuilds the rendered checklist as you edit the Markdown.
 
 ListPress embeds the stylesheet, scripts, and icons in the generated HTML, so you can open it and print or save it as a PDF offline.
 
@@ -122,7 +124,7 @@ Icons are downloaded while building the HTML and embedded for offline use.
 
 ## Development
 
-ListPress requires Node.js 20 or newer.
+ListPress requires Node.js 24 or newer.
 
 ```sh
 pnpm install

@@ -21,7 +21,7 @@
     "test:coverage": "c8 --all --include=src/ --include=bin/ --exclude=src/paged.js --exclude=src/watch-preview.js pnpm test"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "dependencies": {
     "@tailwindcss/typography": "^0.5.20",
