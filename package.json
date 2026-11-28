@@ -1,0 +1,46 @@
+{
+  "name": "listpress",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "bin/",
+    "src/"
+  ],
+  "bin": {
+    "listpress": "./bin/listpress.js"
+  },
+  "scripts": {
+    "listpress": "node ./bin/listpress.js",
+    "lint": "vp lint --deny correctness",
+    "format": "vp fmt 'bin/**/*.js' 'src/**/*.js' 'test/**/*.js' playwright.config.js vite.config.js",
+    "format:check": "pnpm format --check",
+    "test": "pnpm test:node && pnpm test:browser",
+    "test:node": "node --test test/*.test.js",
+    "test:browser": "playwright test",
+    "test:coverage": "c8 --all --include=src/ --include=bin/ --exclude=src/paged.js --exclude=src/watch-preview.js pnpm test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@tailwindcss/typography": "^0.5.20",
+    "esbuild": "^0.28.2",
+    "lightningcss": "^1.33.0",
+    "mdast-util-gfm-task-list-item": "^2.0.1",
+    "micromark-extension-gfm-task-list-item": "^2.1.0",
+    "pagedjs": "0.4.3",
+    "rehype-stringify": "^10.0.1",
+    "remark-frontmatter": "^5.0.0",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "tailwindcss": "^4.3.5",
+    "unified": "^11.0.5",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "c8": "^10.1.3",
+    "vite-plus": "^1.8.0"
+  }
+}
