@@ -8,9 +8,9 @@ ListPress embeds the stylesheet, scripts, and icons in the generated HTML, so yo
 
 ![Two pages of a camping checklist rendered by ListPress, shown side by side](examples/camping-preview.png)
 
-[View the example Markdown](examples/camping.md).
+[View the source Markdown](examples/camping.md).
 
-## Quick start
+## Quick Start
 
 Create a Markdown checklist, then run:
 
@@ -26,20 +26,20 @@ For a two-page example, try:
 npx listpress examples/camping.md
 ```
 
-## Command-line options
+## Command-Line Options
 
 | Option | Description |
 | --- | --- |
 | `-o, --output <file>` | Write to a specific HTML file. The output directory must already exist. |
 | `-w, --watch` | Rebuild the HTML and start a local live-preview server whenever the Markdown changes. |
 
-Use `--output` to choose a filename or location:
+Use `-o` or `--output` to choose a filename or location:
 
 ```sh
 npx listpress your-checklist.md --output exports/your-checklist.html
 ```
 
-Use `--watch` while editing:
+Use `-w` or `--watch` while editing:
 
 ```sh
 npx listpress your-checklist.md --watch
@@ -47,7 +47,7 @@ npx listpress your-checklist.md --watch
 
 Open the preview URL printed by ListPress. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop watching.
 
-## Document settings
+## Document Settings
 
 Add YAML frontmatter to keep layout settings with a checklist.
 
@@ -65,7 +65,7 @@ duplex: false
 | --- | --- | --- |
 | `columns` | Unquoted integer from `1` to `3` | `3` |
 | `paper` | `letter` or `a4` | `letter` |
-| `margins` | One to four nonnegative lengths in `in`, `cm`, or `mm`. Zero can be unitless. | `0.5in` on all sides |
+| `margins` | One to four nonnegative lengths in `in`, `cm`, or `mm`. | `0.5in` on all sides |
 | `duplex` | `true` or `false`; swaps left and right margins on left-facing pages | `false` |
 | `theme` | `theme1`, `theme2`, `theme3`, or `theme4` | `theme1` |
 
@@ -78,7 +78,7 @@ Margins use the same shorthand order as CSS:
 
 For example, `margins: 12mm 12mm 12mm 20mm` reserves a 20 mm left binding margin.
 
-When `duplex: true`, ListPress moves that margin to the right on left-facing pages. In the print dialog, enable two-sided printing and choose to flip on the long edge.
+When `duplex: true`, ListPress moves that margin to the right on left-facing pages.
 
 ### Themes
 
@@ -91,7 +91,7 @@ When `duplex: true`, ListPress moves that margin to the right on left-facing pag
 
 Themes use local system fonts, so the generated HTML remains usable offline.
 
-## Write and lay out a checklist
+## Markdown Checklist Syntax
 
 - Use `#` for the sheet title.
 - Use `##` for section headings within the columns.

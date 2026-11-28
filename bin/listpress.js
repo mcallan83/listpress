@@ -8,12 +8,12 @@ async function main() {
     allowPositionals: true,
     options: {
       output: { type: 'string', short: 'o' },
-      watch: { type: 'boolean' },
+      watch: { type: 'boolean', short: 'w' },
     },
   })
   if (positionals.length !== 1) {
     throw new Error(
-      'Provide exactly one Markdown input file. Usage: listpress <file.md> [-o <output.html>] [--watch]',
+      'Provide exactly one Markdown input file. Usage: listpress <file.md> [-o <output.html>] [-w | --watch]',
     )
   }
 

@@ -53,6 +53,7 @@ test('reports argument and file errors without overwriting the input', async t =
     [[input, '-o', dir], /EISDIR/],
     [[input, '-o', join(input, 'out.html')], /ENOTDIR/],
     [[join(dir, 'missing.md'), '--watch'], /ENOENT/],
+    [[join(dir, 'missing.md'), '-w'], /ENOENT/],
   ]) {
     await assert.rejects(runCli(...args), failure => {
       assert.equal(failure.code, 1)
