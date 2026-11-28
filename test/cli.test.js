@@ -3,24 +3,24 @@ import { execFile } from 'node:child_process'
 import { link, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { test } from 'vite-plus/test'
 
 const cli = fileURLToPath(new URL('../bin/listpress.js', import.meta.url))
 const run = promisify(execFile)
 const runCli = (...args) => run(process.execPath, [cli, ...args])
 
-async function fixture(t) {
+async function fixture(onTestFinished) {
   const dir = await mkdtemp(join(tmpdir(), 'listpress-cli-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
   const input = join(dir, 'packing.md')
   await writeFile(input, '# Packing\n\n- [ ] Passport\n')
   return { dir, input }
 }
 
-test('writes the default and explicitly requested output files', async t => {
-  const { dir, input } = await fixture(t)
+test('writes the default and explicitly requested output files', async ({ onTestFinished }) => {
+  const { dir, input } = await fixture(onTestFinished)
   for (const [output, args] of [
     [join(dir, 'packing.html'), []],
     [join(dir, 'custom.html'), ['-o', join(dir, 'custom.html')]],
@@ -36,8 +36,8 @@ test('writes the default and explicitly requested output files', async t => {
   }
 })
 
-test('reports argument and file errors without overwriting the input', async t => {
-  const { dir, input } = await fixture(t)
+test('reports argument and file errors without overwriting the input', async ({ onTestFinished }) => {
+  const { dir, input } = await fixture(onTestFinished)
   const alias = join(dir, 'alias.html')
   const original = await readFile(input, 'utf8')
   await link(input, alias)

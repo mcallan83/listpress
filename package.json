@@ -13,11 +13,11 @@
   "scripts": {
     "listpress": "node ./bin/listpress.js",
     "lint": "vp lint --deny correctness",
-    "format": "vp fmt 'bin/**/*.js' 'src/**/*.js' 'test/**/*.js' playwright.config.js vite.config.js",
+    "format": "vp fmt 'bin/**/*.js' 'src/**/*.js' 'test/**/*.js' vite.config.js",
     "format:check": "pnpm format --check",
-    "test": "pnpm test:node && pnpm test:browser",
-    "test:node": "node --test test/*.test.js",
-    "test:browser": "playwright test",
+    "test": "vp test run",
+    "test:node": "vp test run --project node",
+    "test:browser": "vp test run --project browser",
     "test:coverage": "c8 --all --include=src/ --include=bin/ --exclude=src/paged.js --exclude=src/watch-preview.js pnpm test"
   },
   "engines": {
@@ -39,7 +39,7 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "playwright": "^1.65.1",
     "c8": "^10.1.3",
     "vite-plus": "^1.8.0"
   }

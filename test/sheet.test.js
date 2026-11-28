@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { test, vi } from 'vite-plus/test'
 import { renderSheet } from '../src/sheet.js'
 
 const render = (markdown, options) => renderSheet(markdown, { filename: 'Checklist', ...options })
@@ -138,11 +138,11 @@ test('handles typography and standalone layout markers', async () => {
   assert.doesNotMatch(source, /data-layout-marker|:::|task-group-start/)
 })
 
-test('embeds local and remote images and deduplicates icon requests', async t => {
+test('embeds local and remote images and deduplicates icon requests', async ({ onTestFinished }) => {
   const dir = await mkdtemp(join(tmpdir(), 'listpress-assets-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
   await writeFile(join(dir, 'figure.SVG'), '<svg/>')
-  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     assert.ok(
       [
         'https://example.test/picture',
@@ -158,6 +158,7 @@ test('embeds local and remote images and deduplicates icon requests', async t =>
       },
     })
   })
+  onTestFinished(() => fetch.mockRestore())
   const html = await render(
     [
       '![Local](figure.SVG#fragment) ![Repeat](figure.SVG#fragment)',
@@ -166,7 +167,7 @@ test('embeds local and remote images and deduplicates icon requests', async t =>
     ].join('\n\n'),
     { inputPath: join(dir, 'input.md') },
   )
-  assert.equal(fetch.mock.callCount(), 3)
+  assert.equal(fetch.mock.calls.length, 3)
   assert.equal((html.match(/data:image\/svg\+xml;base64,PHN2Zy8\+#fragment/g) ?? []).length, 2)
   assert.match(html, /data:image\/png;base64,PHN2Zy8\+/)
   assert.equal((html.match(/id="sheet-icon-mdi:star"/g) ?? []).length, 1)
@@ -174,11 +175,12 @@ test('embeds local and remote images and deduplicates icon requests', async t =>
   assert.match(html, /<code>\{\{icon:skip\}\}<\/code>/)
 })
 
-test('reports invalid assets with the original reference', async t => {
-  t.mock.method(globalThis, 'fetch', async url => {
+test('reports invalid assets with the original reference', async ({ onTestFinished }) => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (String(url).includes('missing')) return new Response('', { status: 404 })
     return new Response('wrong type', { headers: { 'content-type': 'text/plain' } })
   })
+  onTestFinished(() => fetch.mockRestore())
   for (const [input, message] of [
     ['![Asset](image.txt)', /"image.txt": Unsupported image file type/],
     ['![Asset](missing.png)', /"missing.png": ENOENT/],

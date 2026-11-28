@@ -56,19 +56,19 @@ Add YAML frontmatter to keep layout settings with a checklist.
 ```yaml
 ---
 columns: 2
-paper: letter
-margins: 0.5in
-theme: theme1
 duplex: false
+margins: 0.5in
+paper: letter
+theme: theme1
 ---
 ```
 
 | Setting | Values | Default |
 | --- | --- | --- |
 | `columns` | Unquoted integer from `1` to `3` | `3` |
-| `paper` | `letter` or `a4` | `letter` |
-| `margins` | One to four nonnegative lengths in `in`, `cm`, or `mm`. | `0.5in` on all sides |
 | `duplex` | `true` or `false`; swaps left and right margins on left-facing pages | `false` |
+| `margins` | One to four nonnegative lengths in `in`, `cm`, or `mm`. | `0.5in` on all sides |
+| `paper` | `letter` or `a4` | `letter` |
 | `theme` | `theme1`, `theme2`, `theme3`, or `theme4` | `theme1` |
 
 Margins use the same shorthand order as CSS:
@@ -132,7 +132,7 @@ pnpm exec playwright install chromium
 pnpm test
 ```
 
-Run `pnpm test:node` for Markdown rendering, embedded assets, and CLI behavior. Run `pnpm test:browser` for browser layout, offline HTML, checkbox interaction, printing, pagination fallback, and live preview.
+Run `pnpm test` to run both Vitest projects. Use `pnpm test:node` for Markdown rendering, embedded assets, and CLI behavior. Use `pnpm test:browser` for browser layout, offline HTML, checkbox interaction, printing, pagination fallback, and live preview. The browser project uses Playwright to drive Chromium.
 
 Set `LISTPRESS_CHROMIUM_PATH` to use an existing Chromium executable instead of Playwright's browser.
 

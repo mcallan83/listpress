@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -6,11 +5,39 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { chromium } from 'playwright'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 const cli = fileURLToPath(new URL('../../bin/listpress.js', import.meta.url))
 
+let browser
+
+beforeAll(async () => {
+  browser = await chromium.launch({ executablePath: process.env.LISTPRESS_CHROMIUM_PATH })
+}, 30_000)
+
+afterAll(async () => {
+  await browser?.close()
+})
+
 const sheetTest = test.extend({
-  // Playwright requires a destructured first parameter for fixtures.
+  // Vitest reads fixture dependencies from the destructured parameter.
+  // oxlint-disable-next-line no-empty-pattern
+  context: async ({}, use) => {
+    const context = await browser.newContext()
+    context.setDefaultTimeout(5_000)
+    try {
+      await use(context)
+    } finally {
+      await context.close()
+    }
+  },
+  page: async ({ context }, use) => {
+    await use(await context.newPage())
+  },
+  request: async ({ context }, use) => {
+    await use(context.request)
+  },
   // oxlint-disable-next-line no-empty-pattern
   build: async ({}, use) => {
     const dir = await mkdtemp(join(tmpdir(), 'listpress-browser-'))
@@ -100,9 +127,9 @@ sheetTest(
     await page.goto(url)
     const preview = page.locator('#sheet-pages')
     const pages = preview.locator('.pagedjs_page')
-    await expect(pages).toHaveCount(2)
-    await expect(pages.nth(0).getByRole('heading', { name: 'Column two' })).toBeVisible()
-    await expect(pages.nth(1).getByRole('heading', { name: 'Page two' })).toBeVisible()
+    await expect.poll(() => pages.count()).toBe(2)
+    await expect.poll(() => pages.nth(0).getByRole('heading', { name: 'Column two' }).isVisible()).toBe(true)
+    await expect.poll(() => pages.nth(1).getByRole('heading', { name: 'Page two' }).isVisible()).toBe(true)
     const footer = pages.nth(1).locator('.pagedjs_margin-bottom-right .pagedjs_margin-content')
     expect(await footer.evaluate(element => getComputedStyle(element, '::after').content)).toContain(
       'counter(page) " of " counter(pages)',
@@ -113,17 +140,19 @@ sheetTest(
     const first = await preview.getByRole('checkbox', { name: 'Passport' }).boundingBox()
     const second = await preview.getByRole('checkbox', { name: 'Jacket' }).boundingBox()
     expect(second.x).toBeGreaterThan(first.x + 100)
-    await expect(page.locator('#sheet-source')).toBeHidden()
-    await expect(preview.locator('svg.sheet-icon use')).toHaveAttribute('href', '#sheet-icon-lucide:printer')
+    await expect.poll(() => page.locator('#sheet-source').isHidden()).toBe(true)
+    await expect
+      .poll(() => preview.locator('svg.sheet-icon use').getAttribute('href'))
+      .toBe('#sheet-icon-lucide:printer')
 
-    await expect(preview.getByRole('checkbox', { name: 'Tickets' })).toBeChecked()
+    await expect.poll(() => preview.getByRole('checkbox', { name: 'Tickets' }).isChecked()).toBe(true)
     await preview.getByText('Passport', { exact: true }).click()
-    await expect(preview.getByRole('checkbox', { name: 'Passport' })).toBeChecked()
-    await expect(page.locator('#sheet-source input').first()).toBeChecked()
-    await expect(preview.getByText('Passport', { exact: true })).toHaveCSS(
-      'text-decoration-line',
-      'line-through',
-    )
+    await expect.poll(() => preview.getByRole('checkbox', { name: 'Passport' }).isChecked()).toBe(true)
+    await expect.poll(() => page.locator('#sheet-source input').first().isChecked()).toBe(true)
+    const checkedLabel = preview.getByText('Passport', { exact: true })
+    await expect
+      .poll(() => checkedLabel.evaluate(element => getComputedStyle(element).textDecorationLine))
+      .toBe('line-through')
 
     const print = page.getByRole('button', { name: 'Print' })
     await print.click()
@@ -132,8 +161,8 @@ sheetTest(
       await page.evaluate(() => document.documentElement.style.getPropertyValue('--sheet-printed-date')),
     ).toMatch(/Printed \d{2}\/\d{2}\/\d{4}/)
     await page.emulateMedia({ media: 'print' })
-    await expect(print).toBeHidden()
-    await expect(preview.getByRole('checkbox', { name: 'Passport' })).toBeChecked()
+    await expect.poll(() => print.isHidden()).toBe(true)
+    await expect.poll(() => preview.getByRole('checkbox', { name: 'Passport' }).isChecked()).toBe(true)
     const pdf = await page.pdf({ preferCSSPageSize: true })
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
     expect(pageErrors).toEqual([])
@@ -158,8 +187,8 @@ sheetTest(
     await context.setOffline(true)
     await page.goto(url)
     const icon = page.locator('#sheet-pages.ready .task-label svg.sheet-icon')
-    await expect(icon).toBeVisible()
-    await expect(icon.locator('use')).toHaveAttribute('href', '#sheet-icon-mdi:star')
+    await expect.poll(() => icon.isVisible()).toBe(true)
+    await expect.poll(() => icon.locator('use').getAttribute('href')).toBe('#sheet-icon-mdi:star')
 
     // Sample the center pixel to avoid antialiasing at the screenshot edges.
     const screenshot = await icon.screenshot()
@@ -213,12 +242,15 @@ for (const columns of [1, 2]) {
       )
       await page.goto(url)
       const pages = page.locator('#sheet-pages.ready .pagedjs_page')
-      await expect(pages).toHaveCount(3)
-      await expect(
-        pages.nth(0).getByRole('heading', { name: columns === 1 ? 'First column' : 'Second column' }),
-      ).toBeVisible()
-      await expect(pages.nth(1).getByRole('heading', { name: 'Next page' })).toBeVisible()
-      await expect(pages.nth(2).getByRole('heading', { name: 'Final page' })).toBeVisible()
+      await expect.poll(() => pages.count()).toBe(3)
+      const firstHeading = pages.nth(0).getByRole('heading', {
+        name: columns === 1 ? 'First column' : 'Second column',
+      })
+      await expect.poll(() => firstHeading.isVisible()).toBe(true)
+      await expect.poll(() => pages.nth(1).getByRole('heading', { name: 'Next page' }).isVisible()).toBe(true)
+      await expect
+        .poll(() => pages.nth(2).getByRole('heading', { name: 'Final page' }).isVisible())
+        .toBe(true)
 
       const leftMargins = await pages.evaluateAll(elements =>
         elements.map(
@@ -253,14 +285,16 @@ sheetTest(
       ['Pack tickets Confirm the date', 'Confirm the date'],
     ]) {
       const task = preview.getByRole('checkbox', { name })
-      await expect(task).not.toBeChecked()
+      await expect.poll(() => task.isChecked()).toBe(false)
       const label = preview.locator('.task-label').filter({ has: page.getByRole('checkbox', { name }) })
-      await expect(label.locator('span br')).toHaveCount(1)
+      await expect.poll(() => label.locator('span br').count()).toBe(1)
       await label.locator('span').click()
-      await expect(task).toBeChecked()
-      await expect(label.locator('span')).toContainText(secondLine)
+      await expect.poll(() => task.isChecked()).toBe(true)
+      await expect.poll(() => label.locator('span').textContent()).toContain(secondLine)
     }
-    await expect(preview.getByRole('checkbox', { name: 'Pack a spare copy' })).not.toBeChecked()
+    await expect
+      .poll(() => preview.getByRole('checkbox', { name: 'Pack a spare copy' }).isChecked())
+      .toBe(false)
   },
 )
 
@@ -286,13 +320,13 @@ sheetTest('keeps a sheet usable when pagination fails', async ({ page, build }) 
     })
   })
   await page.goto(url)
-  await expect(page.getByRole('button', { name: 'Print' })).toBeEnabled()
-  await expect(page.locator('#sheet-pages')).toHaveCount(0)
-  await expect(page.locator('style[data-pagedjs-inserted-styles]')).toHaveCount(0)
-  await expect(page.locator('#sheet-page-style')).toHaveCount(1)
+  await expect.poll(() => page.getByRole('button', { name: 'Print' }).isEnabled()).toBe(true)
+  await expect.poll(() => page.locator('#sheet-pages').count()).toBe(0)
+  await expect.poll(() => page.locator('style[data-pagedjs-inserted-styles]').count()).toBe(0)
+  await expect.poll(() => page.locator('#sheet-page-style').count()).toBe(1)
   const task = page.getByRole('checkbox', { name: 'Still available' })
   await task.check()
-  await expect(task).toBeChecked()
+  await expect.poll(() => task.isChecked()).toBe(true)
 })
 
 sheetTest(
@@ -307,7 +341,7 @@ sheetTest(
     })
     await page.goto(url)
     const preview = page.locator('#sheet-pages.ready')
-    await expect(preview.getByRole('heading', { name: 'Original' })).toBeVisible()
+    await expect.poll(() => preview.getByRole('heading', { name: 'Original' }).isVisible()).toBe(true)
     await page.evaluate(() => {
       window.previewSession = 'original'
     })
@@ -317,7 +351,7 @@ sheetTest(
 
     await writeFile(input, '---\ncolumns: 0\n---\n# Invalid')
     await expect.poll(stderr).toContain('Frontmatter columns')
-    await expect(preview.getByRole('heading', { name: 'Original' })).toBeVisible()
+    await expect.poll(() => preview.getByRole('heading', { name: 'Original' }).isVisible()).toBe(true)
     expect(await readFile(output, 'utf8')).toContain('<h1>Original</h1>')
 
     // Simulate an iframe response without the pagination script.
@@ -332,17 +366,17 @@ sheetTest(
     )
     await writeFile(input, '# Interrupted update')
     await expect.poll(() => warnings.join(' ')).toContain('Could not update the live preview')
-    await expect(preview.getByRole('heading', { name: 'Original' })).toBeVisible()
+    await expect.poll(() => preview.getByRole('heading', { name: 'Original' }).isVisible()).toBe(true)
 
     await writeFile(input, '# Updated\n\n- [x] New task')
-    await expect(preview.getByRole('heading', { name: 'Updated' })).toBeVisible()
-    await expect(preview.getByRole('heading', { name: 'Original' })).toHaveCount(0)
+    await expect.poll(() => preview.getByRole('heading', { name: 'Updated' }).isVisible()).toBe(true)
+    await expect.poll(() => preview.getByRole('heading', { name: 'Original' }).count()).toBe(0)
     expect(await page.evaluate(() => window.previewSession)).toBe('original')
     const task = preview.getByRole('checkbox', { name: 'New task' })
-    await expect(task).toBeChecked()
+    await expect.poll(() => task.isChecked()).toBe(true)
     await task.uncheck()
-    await expect(page.locator('#sheet-source input')).not.toBeChecked()
-    await expect(page.locator('iframe')).toHaveCount(0)
+    await expect.poll(() => page.locator('#sheet-source input').isChecked()).toBe(false)
+    await expect.poll(() => page.locator('iframe').count()).toBe(0)
     expect(await readFile(output, 'utf8')).toContain('<h1>Updated</h1>')
     expect(pageErrors).toEqual([])
   },
@@ -365,7 +399,7 @@ sheetTest(
     })
     await page.goto(url)
     const preview = page.locator('#sheet-pages.ready')
-    await expect(preview.getByRole('heading', { name: 'Original' })).toBeVisible()
+    await expect.poll(() => preview.getByRole('heading', { name: 'Original' }).isVisible()).toBe(true)
     await page.evaluate(() => {
       window.previewHeadings = []
       new MutationObserver(() => {
@@ -394,9 +428,9 @@ sheetTest(
     await page.waitForFunction(() => window.previewRevisions.includes('3'))
     await route.fulfill({ response: intermediate })
 
-    await expect(preview.getByRole('heading', { name: 'Latest' })).toBeVisible()
+    await expect.poll(() => preview.getByRole('heading', { name: 'Latest' }).isVisible()).toBe(true)
     expect(await page.evaluate(() => window.previewHeadings)).not.toContain('Intermediate')
-    await expect(page.locator('iframe')).toHaveCount(0)
+    await expect.poll(() => page.locator('iframe').count()).toBe(0)
   },
 )
 
@@ -457,7 +491,7 @@ for (const { columns, startColumn, boundary } of [
       )
       await page.goto(url)
       const preview = page.locator('#sheet-pages')
-      await expect(preview).toHaveClass('ready')
+      await expect.poll(() => preview.getAttribute('class')).toBe('ready')
       const placements = await preview.evaluate((root, columns) => {
         return [...root.querySelectorAll('h2, .task-group-start > p, .task-label')].map(element => {
           const sheet = element.closest('.pagedjs_page')
