@@ -8,24 +8,31 @@ async function main() {
     allowPositionals: true,
     options: {
       output: { type: 'string', short: 'o' },
+      pdf: { type: 'boolean' },
       watch: { type: 'boolean', short: 'w' },
     },
   })
   if (positionals.length !== 1) {
     throw new Error(
-      'Provide exactly one Markdown input file. Usage: listpress <file.md> [-o <output.html>] [-w | --watch]',
+      'Provide exactly one Markdown input file. Usage: listpress <file.md> [-o <output>] [--pdf | -w | --watch]',
     )
   }
+  if (values.pdf && values.watch) throw new Error('Use either --pdf or --watch.')
 
   const [input] = positionals
   const { renderSheet } = await import('../src/sheet.js')
   const { dir, name } = parse(input)
-  const output = values.output ?? format({ dir, name, ext: '.html' })
-  const settings = { filename: name, inputPath: input }
+  const output = values.output ?? format({ dir, name, ext: values.pdf ? '.pdf' : '.html' })
+  const settings = { filename: name, inputPath: input, iconCache: values.watch ? new Map() : undefined }
   async function build() {
     const markdown = await readMarkdown(input, output)
     const html = await renderSheet(markdown, settings)
-    await writeFile(output, html, 'utf8')
+    if (values.pdf) {
+      const { writePdf } = await import('../src/pdf.js')
+      await writePdf(output, html)
+    } else {
+      await writeFile(output, html, 'utf8')
+    }
     console.log(`Wrote ${output}`)
     return html
   }

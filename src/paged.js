@@ -11,7 +11,7 @@ export function bindSheet() {
       day: '2-digit',
       year: 'numeric',
     }).format(new Date())
-    document.documentElement.style.setProperty('--sheet-printed-date', `" · Printed ${date}"`)
+    document.documentElement.style.setProperty('--sheet-printed-date', `"Printed ${date}"`)
   }
 
   updatePrintDate()

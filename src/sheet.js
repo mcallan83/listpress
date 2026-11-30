@@ -27,12 +27,6 @@ const themes = new Map([
   ['theme4', { body: serif, headings: sansSerif }],
 ])
 const defaultMargins = ['0.5in', '0.5in', '0.5in', '0.5in']
-const dateFormat = new Intl.DateTimeFormat('en-US', {
-  month: '2-digit',
-  day: '2-digit',
-  year: 'numeric',
-})
-
 function getMargins(value) {
   const lengths = typeof value === 'string' ? value.trim().split(/\s+/) : [value]
   if (
@@ -495,7 +489,7 @@ ${styles}
   .task-label {
     display: grid;
     grid-template-columns: 1em minmax(0, 1fr);
-    align-items: start;
+    align-items: center;
     gap: 0.55em;
     cursor: pointer;
   }
@@ -503,7 +497,7 @@ ${styles}
     accent-color: #444;
     width: 1em;
     height: 1em;
-    margin: 0.34em 0 0;
+    margin: 0;
     font: inherit;
     cursor: inherit;
   }
@@ -575,9 +569,9 @@ ${styles}
   return css
 }
 
-export async function renderSheet(markdown, { filename, inputPath }) {
+export async function renderSheet(markdown, { filename, inputPath, iconCache }) {
   const [content, styles, { script: previewScript, hash: previewScriptHash }] = await Promise.all([
-    markdownProcessor.process({ value: markdown, path: inputPath }),
+    markdownProcessor.process({ value: markdown, path: inputPath, data: { iconCache } }),
     typographyStyles,
     (previewBundle ??= readPreviewScript().catch(error => {
       previewBundle = undefined
@@ -587,9 +581,8 @@ export async function renderSheet(markdown, { filename, inputPath }) {
   const columns = content.data.columns ?? 3
   const theme = content.data.theme ?? 'theme1'
   const { body: fontFamily } = themes.get(theme)
-  const compiledDate = dateFormat.format(new Date())
   const title = filename.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-  const footerTitle = content.data.mainHeading.replace(
+  const checklistTitle = content.data.mainHeading.replace(
     /[<"\\]/g,
     character => '\\' + character.codePointAt(0).toString(16) + ' ',
   )
@@ -604,9 +597,9 @@ export async function renderSheet(markdown, { filename, inputPath }) {
   @page {
     size: ${paper.pageSize};
     margin: ${marginCss};
-    @bottom-left {
-      content: "${footerTitle}";
-      padding-bottom: 0.16in;
+    @top-right {
+      content: "${checklistTitle}";
+      padding-top: 0.16in;
       font: 8pt ${fontFamily};
       color: #555;
       overflow-wrap: anywhere;
@@ -621,12 +614,9 @@ export async function renderSheet(markdown, { filename, inputPath }) {
   ${content.data.duplex ? `@page :left { margin: ${top} ${left} ${bottom} ${right}; }` : ''}
   @page :first {
     @top-right {
-      content: "Updated ${compiledDate}" var(--sheet-printed-date, "");
-      padding-top: 0.16in;
-      font: 8pt ${fontFamily};
-      color: #555;
+      content: var(--sheet-printed-date, "");
+      overflow-wrap: normal;
     }
-    @bottom-left { content: none; }
   }
   .task-group-start, .prose p { break-inside: avoid; }
   [data-layout-break="page"]${columns === 1 ? ', [data-layout-break="column"]' : ''} { break-before: page; }

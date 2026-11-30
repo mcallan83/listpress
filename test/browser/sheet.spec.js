@@ -13,7 +13,7 @@ const cli = fileURLToPath(new URL('../../bin/listpress.js', import.meta.url))
 let browser
 
 beforeAll(async () => {
-  browser = await chromium.launch({ executablePath: process.env.LISTPRESS_CHROMIUM_PATH })
+  browser = await chromium.launch()
 }, 30_000)
 
 afterAll(async () => {
@@ -45,7 +45,7 @@ const sheetTest = test.extend({
     const output = join(dir, 'packing.html')
     const processes = []
     try {
-      await use(async (markdown, { watch = false, preload } = {}) => {
+      await use(async (markdown, { watch = false, pdf = false, outputName, preload } = {}) => {
         await writeFile(input, markdown)
         // Exit normally on teardown so V8 can write coverage for the watch server.
         const shutdown = 'data:text/javascript,process.once("SIGTERM",()=>process.exit(0))'
@@ -54,7 +54,11 @@ const sheetTest = test.extend({
           const script = `(${preload.toString()})();`
           nodeArgs.push('--import', `data:text/javascript,${encodeURIComponent(script)}`)
         }
-        const child = spawn(process.execPath, [...nodeArgs, cli, input, ...(watch ? ['--watch'] : [])])
+        const args = [...nodeArgs, cli, input]
+        if (watch) args.push('--watch')
+        if (pdf) args.push('--pdf')
+        if (outputName) args.push('--output', join(dir, outputName))
+        const child = spawn(process.execPath, args)
         const closed = new Promise(resolve => child.once('close', resolve))
         processes.push({ child, closed })
         let stderr = ''
@@ -64,7 +68,8 @@ const sheetTest = test.extend({
         if (!watch) {
           const [code] = await once(child, 'close')
           expect(code, stderr).toBe(0)
-          return { url: pathToFileURL(output).href, output }
+          const builtFile = outputName ? join(dir, outputName) : pdf ? join(dir, 'packing.pdf') : output
+          return { url: pathToFileURL(builtFile).href, output: builtFile }
         }
 
         const lines = createInterface({ input: child.stdout })
@@ -82,6 +87,32 @@ const sheetTest = test.extend({
       await rm(dir, { recursive: true, force: true })
     }
   },
+})
+
+sheetTest('exports a two-page PDF directly from Markdown', async ({ build }) => {
+  const { output } = await build(
+    '# Packing\n\n- [ ] Passport\n\n:::page-break:::\n\n## Page two\n\n- [x] Tickets\n',
+    {
+      pdf: true,
+    },
+  )
+  const pdf = await readFile(output, 'latin1')
+  expect(pdf).toMatch(/^%PDF-/)
+  expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(2)
+})
+
+sheetTest('exports the camping example to a custom PDF path', async ({ build }) => {
+  const markdown = await readFile(new URL('../../examples/camping.md', import.meta.url), 'utf8')
+  const { output } = await build(markdown, {
+    pdf: true,
+    outputName: 'custom checklist.pdf',
+    preload: () => {
+      globalThis.fetch = async () => new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } })
+    },
+  })
+  const pdf = await readFile(output, 'latin1')
+  expect(pdf).toMatch(/^%PDF-/)
+  expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(2)
 })
 
 sheetTest(
@@ -124,12 +155,22 @@ sheetTest(
         window.dispatchEvent(new Event('beforeprint'))
       }
     })
+    await page.clock.setFixedTime(new Date(2025, 0, 15, 12))
     await page.goto(url)
     const preview = page.locator('#sheet-pages')
     const pages = preview.locator('.pagedjs_page')
     await expect.poll(() => pages.count()).toBe(2)
     await expect.poll(() => pages.nth(0).getByRole('heading', { name: 'Column two' }).isVisible()).toBe(true)
     await expect.poll(() => pages.nth(1).getByRole('heading', { name: 'Page two' }).isVisible()).toBe(true)
+    const upperRight = pages.locator('.pagedjs_margin-top-right .pagedjs_margin-content')
+    expect(await upperRight.nth(0).evaluate(element => getComputedStyle(element, '::after').content)).toBe(
+      '"Printed 01/15/2025"',
+    )
+    expect(await upperRight.nth(1).evaluate(element => getComputedStyle(element, '::after').content)).toBe(
+      '"Packing"',
+    )
+    const lowerLeft = pages.nth(1).locator('.pagedjs_margin-bottom-left .pagedjs_margin-content')
+    expect(await lowerLeft.evaluate(element => getComputedStyle(element, '::after').content)).toBe('none')
     const footer = pages.nth(1).locator('.pagedjs_margin-bottom-right .pagedjs_margin-content')
     expect(await footer.evaluate(element => getComputedStyle(element, '::after').content)).toContain(
       'counter(page) " of " counter(pages)',
@@ -155,11 +196,12 @@ sheetTest(
       .toBe('line-through')
 
     const print = page.getByRole('button', { name: 'Print' })
+    await page.clock.setFixedTime(new Date(2025, 0, 16, 12))
     await print.click()
     expect(await page.evaluate(() => window.printCalls)).toBe(1)
-    expect(
-      await page.evaluate(() => document.documentElement.style.getPropertyValue('--sheet-printed-date')),
-    ).toMatch(/Printed \d{2}\/\d{2}\/\d{4}/)
+    expect(await upperRight.nth(0).evaluate(element => getComputedStyle(element, '::after').content)).toBe(
+      '"Printed 01/16/2025"',
+    )
     await page.emulateMedia({ media: 'print' })
     await expect.poll(() => print.isHidden()).toBe(true)
     await expect.poll(() => preview.getByRole('checkbox', { name: 'Passport' }).isChecked()).toBe(true)
@@ -288,6 +330,9 @@ sheetTest(
       await expect.poll(() => task.isChecked()).toBe(false)
       const label = preview.locator('.task-label').filter({ has: page.getByRole('checkbox', { name }) })
       await expect.poll(() => label.locator('span br').count()).toBe(1)
+      const box = await task.boundingBox()
+      const text = await label.locator('span').boundingBox()
+      expect(box.y + box.height / 2).toBeCloseTo(text.y + text.height / 2, 1)
       await label.locator('span').click()
       await expect.poll(() => task.isChecked()).toBe(true)
       await expect.poll(() => label.locator('span').textContent()).toContain(secondLine)
@@ -327,6 +372,39 @@ sheetTest('keeps a sheet usable when pagination fails', async ({ page, build }) 
   const task = page.getByRole('checkbox', { name: 'Still available' })
   await task.check()
   await expect.poll(() => task.isChecked()).toBe(true)
+})
+
+sheetTest('reuses downloaded icons and retries rate-limited icons in watch mode', async ({ build }) => {
+  const { input, output } = await build('# Original {{icon:tent}}', {
+    watch: true,
+    preload: () => {
+      const requested = new Set()
+      globalThis.fetch = async url => {
+        const seen = requested.has(url)
+        requested.add(url)
+        const rateLimited = url.includes('/shirt.svg') ? !seen : seen
+        if (rateLimited) return new Response(null, { status: 429 })
+        return new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+          headers: { 'content-type': 'image/svg+xml' },
+        })
+      }
+    },
+  })
+
+  await writeFile(input, '# Updated {{icon:tent}}')
+  await expect.poll(() => readFile(output, 'utf8')).toContain('<h1>Updated')
+
+  await writeFile(input, '# Rate limited {{icon:tent}} {{icon:shirt}}')
+  await expect.poll(() => readFile(output, 'utf8')).toContain('<h1>Rate limited')
+  const rateLimitedHtml = await readFile(output, 'utf8')
+  expect(rateLimitedHtml).toContain('id="sheet-icon-lucide:tent"')
+  expect(rateLimitedHtml).not.toContain('sheet-icon-lucide:shirt')
+
+  await writeFile(input, '# Recovered {{icon:shirt}}')
+  await expect.poll(() => readFile(output, 'utf8')).toContain('<h1>Recovered')
+  const html = await readFile(output, 'utf8')
+  expect(html).toContain('id="sheet-icon-lucide:shirt"')
+  expect(html).not.toContain('id="sheet-icon-lucide:tent"')
 })
 
 sheetTest(
