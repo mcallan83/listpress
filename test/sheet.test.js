@@ -175,6 +175,20 @@ test('embeds local and remote images and deduplicates icon requests', async ({ o
   assert.match(html, /<code>\{\{icon:skip\}\}<\/code>/)
 })
 
+test('retries a failed icon request when a render shares the cache', async ({ onTestFinished }) => {
+  const fetch = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response('<svg/>', { headers: { 'content-type': 'image/svg+xml' } }))
+  onTestFinished(() => fetch.mockRestore())
+  const settings = { iconCache: new Map() }
+  const markdown = '# Packing {{icon:tent}}'
+
+  await assert.rejects(render(markdown, settings), /"lucide:tent": HTTP 503/)
+  assert.match(await render(markdown, settings), /href=#sheet-icon-lucide:tent/)
+  assert.equal(fetch.mock.calls.length, 2)
+})
+
 test('reports invalid assets with the original reference', async ({ onTestFinished }) => {
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
     if (String(url).includes('missing')) return new Response('', { status: 404 })

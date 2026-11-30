@@ -10,6 +10,7 @@ async function loadIcon(library, name) {
   const response = await fetch(`https://api.iconify.design/${library}/${name}.svg?height=unset`, {
     signal: AbortSignal.timeout(15000),
   })
+  if (response.status === 429) return null
   if (!response.ok) throw new Error(`HTTP ${response.status}.`)
   if (response.headers.get('content-type')?.split(';')[0].trim() !== 'image/svg+xml') {
     throw new Error('Expected an SVG image.')
@@ -22,6 +23,9 @@ async function loadIcon(library, name) {
 export function embedIcons() {
   return async (root, file) => {
     const definitions = new Map([[printer, null]])
+    const cache = file.data.iconCache ?? new Map()
+    const iconNodes = new Map()
+    const skipped = new Set()
 
     function visit(node) {
       if (node.tagName === 'code' || node.tagName === 'pre' || !node.children) return
@@ -38,16 +42,16 @@ export function embedIcons() {
           const parts = iconName.exec(name)
           if (!parts) throw new Error(`Invalid icon "${value}". Use {{icon:name}} or {{icon:library:name}}.`)
           if (!definitions.has(name)) definitions.set(name, parts.slice(1))
-          return [
-            {
-              type: 'element',
-              tagName: 'svg',
-              properties: { className: ['sheet-icon'], width: '1em', height: '1em', ariaHidden: 'true' },
-              children: [
-                { type: 'element', tagName: 'use', properties: { href: `#${iconId(name)}` }, children: [] },
-              ],
-            },
-          ]
+          const icon = {
+            type: 'element',
+            tagName: 'svg',
+            properties: { className: ['sheet-icon'], width: '1em', height: '1em', ariaHidden: 'true' },
+            children: [
+              { type: 'element', tagName: 'use', properties: { href: `#${iconId(name)}` }, children: [] },
+            ],
+          }
+          iconNodes.set(icon, name)
+          return [icon]
         })
       })
     }
@@ -56,13 +60,42 @@ export function embedIcons() {
     const symbols = await Promise.all(
       Array.from(definitions, async ([name, parts]) => {
         try {
-          const art = parts ? await loadIcon(...parts) : printerArt
+          let art = printerArt
+          if (parts) {
+            if (!cache.has(name)) {
+              cache.set(
+                name,
+                loadIcon(...parts)
+                  .then(art => {
+                    if (art === null) cache.delete(name)
+                    return art
+                  })
+                  .catch(error => {
+                    cache.delete(name)
+                    throw error
+                  }),
+              )
+            }
+            art = await cache.get(name)
+            if (art === null) {
+              skipped.add(name)
+              return ''
+            }
+          }
           return `<symbol id="${iconId(name)}" viewBox="0 0 24 24">${art}</symbol>`
         } catch (error) {
           throw new Error(`Could not load icon "${name}": ${error.message}`, { cause: error })
         }
       }),
     )
+    if (skipped.size) {
+      function removeSkippedIcons(node) {
+        if (!node.children) return
+        node.children = node.children.filter(child => !skipped.has(iconNodes.get(child)))
+        node.children.forEach(removeSkippedIcons)
+      }
+      removeSkippedIcons(root)
+    }
     file.data.iconSprite = `<svg id="sheet-icons" aria-hidden="true" width="0" height="0"><defs>${symbols.join('')}</defs></svg>`
   }
 }
